@@ -1,9 +1,9 @@
-FROM ghcr.io/ozark-connect/uosserver:fd48e96764d3-multiarch
+FROM ghcr.io/ozark-connect/uosserver:afd1c817e292-multiarch
 
 LABEL org.opencontainers.image.source="https://github.com/Ozark-Connect/unifi-os-server"
 
 ENV container="docker"
-ENV APP_VERSION="6.0.21"
+ENV APP_VERSION="6.0.24"
 ENV APP_MODEL="UOSSERVER"
 ENV PRODUCT_NAME="UniFi OS Server"
 
