@@ -127,11 +127,28 @@ done
 # (UNIFI_DATA_DIR in /etc/default/unifi) and ships no migration, so an upgraded
 # container starts Network on an empty DB. Copy the old data over once. The
 # copy leaves /var/lib/unifi intact, so rolling back to 5.x still works.
+#
+# The copy must never run twice. /var/lib/unifi stays frozen at the upgrade, and
+# a second copy makes Network rebuild its database from it and provision every
+# device with the old config. A missing db/version does not mean the data was
+# never copied: Network deletes it when it moves from MongoDB to PostgreSQL and
+# leaves db_migrator and db/previous_version. The marker file covers later
+# layout changes, and sits outside the data dir so it survives a replaced one.
 LEGACY_UNIFI_DATA_DIR="/var/lib/unifi"
 UNIFI_DATA_DIR=$(. /etc/default/unifi 2>/dev/null; echo "${UNIFI_DATA_DIR:-$LEGACY_UNIFI_DATA_DIR}")
+LEGACY_IMPORT_MARKER="$(dirname "$UNIFI_DATA_DIR")/.legacy-import-done"
+if [ "$UNIFI_DATA_DIR" != "$LEGACY_UNIFI_DATA_DIR" ] && [ ! -e "$LEGACY_IMPORT_MARKER" ]; then
+    for NETWORK_DATA in db/version db/previous_version db_migrator; do
+        if [ -e "$UNIFI_DATA_DIR/$NETWORK_DATA" ]; then
+            echo "Network data found in $UNIFI_DATA_DIR, not migrating $LEGACY_UNIFI_DATA_DIR"
+            touch "$LEGACY_IMPORT_MARKER"
+            break
+        fi
+    done
+fi
 if [ "$UNIFI_DATA_DIR" != "$LEGACY_UNIFI_DATA_DIR" ] \
     && [ -f "$LEGACY_UNIFI_DATA_DIR/db/version" ] \
-    && [ ! -f "$UNIFI_DATA_DIR/db/version" ]; then
+    && [ ! -e "$LEGACY_IMPORT_MARKER" ]; then
     echo "Migrating Network data from $LEGACY_UNIFI_DATA_DIR to $UNIFI_DATA_DIR..."
     # A start without this migration leaves an empty DB behind; keep it aside.
     if [ -e "$UNIFI_DATA_DIR" ]; then
@@ -141,6 +158,7 @@ if [ "$UNIFI_DATA_DIR" != "$LEGACY_UNIFI_DATA_DIR" ] \
     rm -rf "$UNIFI_DATA_DIR.tmp"
     if cp -a "$LEGACY_UNIFI_DATA_DIR" "$UNIFI_DATA_DIR.tmp" \
         && mv "$UNIFI_DATA_DIR.tmp" "$UNIFI_DATA_DIR"; then
+        touch "$LEGACY_IMPORT_MARKER"
         echo "Network data migrated!"
     else
         # Stop here rather than let Network initialise an empty DB.

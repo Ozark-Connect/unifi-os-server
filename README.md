@@ -32,6 +32,21 @@ docker pull ghcr.io/ozark-connect/unifi-os-server:5.1.21-ea   # a specific EA bu
 
 See [docker-compose.yaml](https://github.com/Ozark-Connect/unifi-os-server/blob/main/docker-compose.yaml)
 
+## Upgrading from 5.x
+
+6.0 moved the Network data from `/var/lib/unifi` to `/data/unifi/data`. On the first 6.0 start, the image copies the old data over once and leaves `/var/lib/unifi` as it was, so you can still roll back to 5.x.
+
+> **Warning: images from `6.0.19-ea` through `6.0.21`, and `6.0.24` images pulled before December 25, 2026, can copy the old data a second time.** After Network moves from MongoDB to PostgreSQL, those images no longer recognize the live data. The next container start puts the `/var/lib/unifi` copy back, and Network provisions every device with the config from the day you upgraded. Only installs upgraded from 5.x that still mount `/var/lib/unifi` are affected. `docker exec unifi-os-server grep -c legacy-import-done /root/uos-entrypoint.sh` prints `0` on an affected image.
+
+Before you restart, recreate, or update an affected container, run this while it is running:
+
+```bash
+docker exec unifi-os-server sh -c '[ -e /data/unifi/data/db/version ] || [ -d /data/unifi/data/db_migrator ] && mv /var/lib/unifi/db/version /var/lib/unifi/db/version.imported'
+```
+
+It changes only the old copy. To roll back to 5.x later, rename the file back first.
+
+If the old config is already loaded, stop the container. The replaced data directory is next to the live one, as `/data/unifi/data.pre-migration-<timestamp>`, but the PostgreSQL database in `/data/postgresql/14/apps` was rebuilt in place, so restore both from a backup made before that start.
 ## Discovery
 
 UniFi OS Server does not scan the network from inside its container. UniFi Core asks a helper on the host, `uos-discovery-client`, at `host.docker.internal:11002`, and the helper sends UniFi discovery (UDP 10001) out of the host's interfaces. Ubiquiti's installer runs it on the host; this image ships the same binary at `/usr/local/bin/uos-discovery`, and the compose file runs it as the `unifi-os-server-discovery` service with `network_mode: host`.
